@@ -71,6 +71,22 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 @media(max-width:860px){#top{left:20px;right:20px;top:18px}#top .r{display:none}#hint{left:20px;top:70px}#tools{left:20px;top:104px}
  #panel{left:16px;right:16px;top:auto;bottom:16px;width:auto;max-height:42vh;background:rgba(0,0,0,.78);padding:16px;border:1px solid var(--line)}
  #stages{display:none}#cam{right:16px;top:70px;bottom:auto;width:120px}.h{font-size:32px}.lede{font-size:16px}}
+#scroller{display:none}
+html.scroll,body.scroll{overflow-y:auto;overflow-x:hidden;height:auto}
+body.scroll #scroller{display:block}
+body.scroll canvas#gl{height:var(--ch,58vh);touch-action:pan-y;z-index:4;border-bottom:1px solid #262626}
+body.scroll #top,body.scroll #hint{z-index:6}
+body.scroll #hint{right:auto;background:rgba(0,0,0,.7);padding:6px 12px 6px 10px;border:1px solid #262626}
+body.scroll #panel,body.scroll #stages,body.scroll #tools,body.scroll #cam{display:none}
+body.scroll #top{background:linear-gradient(#000 60%,rgba(0,0,0,0));padding-bottom:22px;border-bottom:0;top:0;padding-top:18px}
+body.scroll #hint{top:calc(var(--ch,58vh) - 40px);left:20px;right:20px;font-size:13px}
+#scroller{position:relative;z-index:3;margin-top:var(--ch,58vh);background:#000}
+
+#scroller section{padding:26px 20px 56px;min-height:70vh;border-top:1px solid var(--line)}
+#scroller section .h{font-size:clamp(32px,9vw,44px)}#scroller section .lede{font-size:17px}
+#scroller .dots-nav{display:flex;gap:6px;margin-bottom:16px}#scroller .dots-nav i{flex:1;height:2px;background:#262626}#scroller .dots-nav i.on{background:var(--teal)}
+#scroller .end{height:40vh;display:grid;place-items:center;color:#5A5A5A;font-size:12px;letter-spacing:2px}
+@media(max-width:860px){#gate{place-items:start center;overflow:auto;padding:70px 0 40px}#gate h2{font-size:48px}#gate li{font-size:14px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -84,6 +100,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
   <small>HAND HEIGHT</small>
 </div>
 <div class="hud" id="panel"><div id="card"></div></div>
+<main id="scroller" aria-label="The Obelisk, section by section"></main>
 <div class="hud" id="cam"><video id="video" playsinline muted></video><canvas id="dots"></canvas><div class="st" id="camSt">LOOKING FOR A HAND</div></div>
 <div id="gate"><div class="box">
   <div class="lab">THE OBELISK · <em>INTERACTIVE</em></div>
@@ -365,7 +382,7 @@ function done(){if(cur===0)return 0;if(cur===5)return A.state==='placed'?5:4;let
 let shown=-1,hintOverride='',hintUntil=0;
 function hud(now){const d=done();
   if(d!==shown){shown=d;document.querySelectorAll('#stages div').forEach(e=>e.classList.toggle('on',+e.dataset.l<=d));showCard(d)}
-  const h=now<hintUntil?hintOverride:(mode==='mouse'&&d<5?['Press and drag up, or press 1 to 5.','Drag higher, or press 2.','Drag higher, or press 3.','Drag higher, or press 4.','Drag to the very top and hold, or press 5.'][d]:hints[d]);
+  const h=now<hintUntil?hintOverride:mode==='scroll'?['Scroll to lay the Base.','Keep scrolling to build Scope-Xtent.','Keep scrolling for Decision-Engine.','Keep scrolling for Gen-Impact.','Keep scrolling to place the Apex.','The Obelisk stands. Scroll up to take it apart.'][d]:(mode==='mouse'&&d<5?['Press and drag up, or press 1 to 5.','Drag higher, or press 2.','Drag higher, or press 3.','Drag higher, or press 4.','Drag to the very top and hold, or press 5.'][d]:hints[d]);
   if($('hintText').textContent!==h)$('hintText').textContent=h}
 function gauge(){const m=$('mark');if(mode==='none'){m.style.opacity=0;return}m.style.opacity=1;
   const C5=[0.12,0.44,0.63,0.82,0.97];let pos=4;  // rows: 0=Apex..4=Base
@@ -433,7 +450,23 @@ function frame(){const dt=Math.min(clock.getDelta(),1/30),t=clock.elapsedTime,no
   for(let k=0;k<SUB;k++)step(dt,now+k*dt*1000);stepMoments(dt,t);updateCamera(dt,t);hud(now);gauge();dust.rotation.y+=dt*0.01;
   composer.render();requestAnimationFrame(frame)}
 showCard(0);frame();
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight)});
+let lastW=innerWidth;
+function fit(force){if(!force&&mode==='scroll'&&innerWidth===lastW)return;lastW=innerWidth;
+  const H=mode==='scroll'?Math.round(innerHeight*0.58):innerHeight;document.documentElement.style.setProperty('--ch',H+'px');
+  camera.aspect=innerWidth/H;camera.updateProjectionMatrix();renderer.setSize(innerWidth,H);composer.setSize(innerWidth,H);bloom.resolution.set(innerWidth,H)}
+addEventListener('resize',()=>fit(false));
+// ---------- phones: scroll to build
+const PHONE=matchMedia('(max-width:860px)').matches;
+const SCROLL_RAISE=[0,.15,.44,.63,.82,.97];let lastIdx=-1;
+function enterScroll(){mode='scroll';document.body.classList.add('scroll');document.documentElement.classList.add('scroll');$('gate').style.display='none';
+  $('scroller').innerHTML=CARDS.map((c,i)=>`<section data-i="${i}"><div class="dots-nav">${[1,2,3,4,5].map(k=>`<i class="${k<=i?'on':''}"></i>`).join('')}</div>${c}</section>`).join('')+'<div class="end">THE END OF THE LINE</div>';
+  fit(true);scrollTo(0,0);lastIdx=-1;onScroll()}
+function onScroll(){if(mode!=='scroll')return;const secs=document.querySelectorAll('#scroller section');let idx=0;const line=innerHeight*0.72;
+  secs.forEach((s,i)=>{if(s.getBoundingClientRect().top<line)idx=i});
+  if(idx!==lastIdx){lastIdx=idx;target=want=idx;raise=SCROLL_RAISE[idx];const f=secs[idx]&&secs[idx].querySelector('.ill');if(f)f.innerHTML=f.innerHTML}}
+addEventListener('scroll',onScroll,{passive:true});
+if(PHONE){const b=$('startMouse');b.textContent='Scroll to build';b.onclick=enterScroll;
+  document.querySelector('#gate p').textContent='Three layers. One line of play. On a phone, scroll to build it, or use your camera.'}
 window.__ob={set:v=>{target=want=v},fist:()=>collapseAll(),state:()=>({cur,target,merged:[...merged],apex:A.state})};
 }
 </script>
